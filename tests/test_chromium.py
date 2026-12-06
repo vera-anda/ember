@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import stat
 import subprocess
+import sys
 import urllib.request
 
 import pytest
@@ -22,13 +24,14 @@ def test_profile_name_rejects_traversal():
         chromium.profile_dir("../escape")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX mode bits only")
 def test_profile_directory_is_private():
     path = chromium.profile_dir("private")
     assert stat.S_IMODE(path.stat().st_mode) == 0o700
 
 
 def test_pidfile_for_a_foreign_process_is_rejected_and_removed():
-    victim = subprocess.Popen(["sleep", "30"])
+    victim = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
     try:
         profile = chromium.profile_dir("foreign")
         (profile / "ember.pid").write_text(str(victim.pid))
