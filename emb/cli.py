@@ -1604,3 +1604,49 @@ for _command in browser_app.registered_commands:
         _command.callback = _browser_path_callback
     elif _command.name == "clear":
         _command.callback = _browser_clear_action
+
+
+chrome_app = typer.Typer(help="Persistent Chromium sessions for authenticated work.")
+app.add_typer(chrome_app, name="chrome")
+
+
+@chrome_app.command("start", help="Launch a persistent Chromium profile and print its CDP endpoint.")
+def chrome_start(
+    url: Optional[str] = typer.Argument(None, help="Optional URL to open."),
+    profile: str = typer.Option("default", "--profile", "-p", help="Per-agent profile name."),
+    headed: bool = typer.Option(False, "--headed", help="Run with a visible window."),
+    port: int = typer.Option(0, "--port", help="Fixed DevTools port, 0 for random."),
+) -> None:
+    from emb._chromium import chrome_binary, launch
+
+    if not chrome_binary():
+        _err("no Chromium binary found", "set EMBER_CHROME to a Chrome or Chromium binary")
+        raise typer.Exit(1)
+    try:
+        session = launch(profile, headless=not headed, port=port, url=url)
+    except RuntimeError as error:
+        _err(str(error))
+        raise typer.Exit(1)
+    console.print(f"[bright_black]profile:[/bright_black] [white]{session.profile}[/white]")
+    console.print(f"[bright_black]cdp:[/bright_black] [orange1]{session.cdp_url}[/orange1]")
+    console.print(f"[bright_black]http:[/bright_black] [white]{session.http_url}[/white]")
+
+
+@chrome_app.command("stop", help="Stop the Chromium session for a profile.")
+def chrome_stop(
+    profile: str = typer.Option("default", "--profile", "-p", help="Per-agent profile name."),
+) -> None:
+    from emb._chromium import stop_profile
+
+    console.print("stopped" if stop_profile(profile) else "no session to stop")
+
+
+@chrome_app.command("status", help="Show the Chromium engine state for a profile.")
+def chrome_status(
+    profile: str = typer.Option("default", "--profile", "-p", help="Per-agent profile name."),
+) -> None:
+    from emb._chromium import chrome_binary, is_running, profile_dir
+
+    console.print(f"[bright_black]binary:[/bright_black] [white]{chrome_binary() or 'not found'}[/white]")
+    console.print(f"[bright_black]profile:[/bright_black] [white]{profile_dir(profile)}[/white]")
+    console.print(f"[bright_black]running:[/bright_black] [white]{is_running(profile)}[/white]")

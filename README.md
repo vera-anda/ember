@@ -63,6 +63,24 @@ ember serve                    # start the REST API
 
 ---
 
+## Persistent Chromium sessions
+
+Lightpanda is the default and stays the cheap path. For authenticated work, a
+real browser profile, or a site its partial JavaScript support breaks on, launch
+Chromium with a profile that survives restarts:
+
+```bash
+ember chrome start --profile agent-1 https://app.example.com
+ember chrome status --profile agent-1
+ember chrome stop --profile agent-1
+```
+
+Profiles live in `~/.cache/ember/profiles/<name>`. `chrome start` prints a CDP
+and an HTTP endpoint an agent can attach to over the DevTools protocol. Chromium
+is not bundled: point `EMBER_CHROME` at a binary, or use the one Playwright
+already cached at `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`.
+Nothing loads unless the command runs, so idle footprint is unchanged.
+
 ## CLI
 
 ### Interactive session
