@@ -75,11 +75,20 @@ ember chrome status --profile agent-1
 ember chrome stop --profile agent-1
 ```
 
-Profiles live in `~/.cache/ember/profiles/<name>`. `chrome start` prints a CDP
-and an HTTP endpoint an agent can attach to over the DevTools protocol. Chromium
-is not bundled: point `EMBER_CHROME` at a binary, or use the one Playwright
-already cached at `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`.
+Profiles live in `~/.cache/ember/profiles/<name>`, created mode 0700. `chrome
+start` prints a CDP and an HTTP endpoint an agent can attach to over the DevTools
+protocol. Chromium is not bundled: point `EMBER_CHROME` at a binary, or use the
+one Playwright already cached at `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`.
 Nothing loads unless the command runs, so idle footprint is unchanged.
+
+The Chromium sandbox stays on by default. If namespaces are unavailable the
+launch falls back once and says so; `--no-sandbox` is available for hosts where
+that is impossible. Measure memory with PSS rather than summing RSS: one
+headless session measured 436MB PSS while the naive RSS sum read 1.3GB.
+
+The CDP port is a localhost trust boundary, not an authenticated API. Any local
+user who can reach it can read the profile's cookies. On a shared host, run the
+browser as its own OS user or inside a network namespace.
 
 ## CLI
 

@@ -3,34 +3,66 @@
 from __future__ import annotations
 
 import json
+import stat
+import subprocess
 import urllib.request
 
 import pytest
 
-from emb._chromium import chrome_binary, launch, profile_dir, stop_profile
+from emb import _chromium as chromium
+
+
+@pytest.fixture(autouse=True)
+def isolated_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(chromium, "PROFILE_ROOT", tmp_path / "profiles")
 
 
 def test_profile_name_rejects_traversal():
     with pytest.raises(ValueError):
-        profile_dir("../escape")
+        chromium.profile_dir("../escape")
 
 
-@pytest.mark.skipif(chrome_binary() is None, reason="no Chromium binary available")
-def test_launch_exposes_cdp_and_persists_profile():
-    session = launch("test-suite", headless=True, url="about:blank")
+def test_profile_directory_is_private():
+    path = chromium.profile_dir("private")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o700
+
+
+def test_pidfile_for_a_foreign_process_is_rejected_and_removed():
+    victim = subprocess.Popen(["sleep", "30"])
+    try:
+        profile = chromium.profile_dir("foreign")
+        (profile / "ember.pid").write_text(str(victim.pid))
+        assert chromium.pid_of("foreign") is None
+        assert chromium.stop_profile("foreign") is False
+        assert not (profile / "ember.pid").exists()
+        assert victim.poll() is None
+    finally:
+        victim.kill()
+        victim.wait()
+
+
+@pytest.mark.skipif(chromium.chrome_binary() is None, reason="no Chromium binary available")
+def test_launch_exposes_cdp_and_reuses_the_profile():
+    session = chromium.launch("suite", headless=True, url="about:blank")
     try:
         assert session.cdp_url.startswith("ws://")
         with urllib.request.urlopen(f"{session.http_url}/json/version", timeout=10) as response:
             payload = json.loads(response.read())
         assert "Browser" in payload
-        assert session.profile.exists()
+        assert session.alive()
+        assert chromium.pid_of("suite") == session.process.pid
     finally:
-        session.stop()
-    assert not session.alive()
+        assert session.stop() is True
+
+    assert chromium.is_running("suite") is False
+
+    again = chromium.launch("suite", headless=True, url="about:blank")
+    try:
+        assert again.alive()
+    finally:
+        again.stop()
 
 
-@pytest.mark.skipif(chrome_binary() is None, reason="no Chromium binary available")
-def test_stop_profile_is_idempotent():
-    session = launch("test-stop", headless=True)
-    session.stop()
-    assert stop_profile("test-stop") is False
+@pytest.mark.skipif(chromium.chrome_binary() is None, reason="no Chromium binary available")
+def test_stop_profile_reports_false_when_nothing_runs():
+    assert chromium.stop_profile("idle") is False

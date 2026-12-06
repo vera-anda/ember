@@ -1616,17 +1616,25 @@ def chrome_start(
     profile: str = typer.Option("default", "--profile", "-p", help="Per-agent profile name."),
     headed: bool = typer.Option(False, "--headed", help="Run with a visible window."),
     port: int = typer.Option(0, "--port", help="Fixed DevTools port, 0 for random."),
+    no_sandbox: bool = typer.Option(
+        False, "--no-sandbox", help="Disable the Chromium sandbox. Use only where namespaces are unavailable."
+    ),
 ) -> None:
     from emb._chromium import chrome_binary, launch
 
+    if url and url.startswith("-"):
+        _err("URL must not start with a dash", "pass a scheme, for example https://example.com")
+        raise typer.Exit(1)
     if not chrome_binary():
         _err("no Chromium binary found", "set EMBER_CHROME to a Chrome or Chromium binary")
         raise typer.Exit(1)
     try:
-        session = launch(profile, headless=not headed, port=port, url=url)
+        session = launch(profile, headless=not headed, port=port, url=url, no_sandbox=no_sandbox or None)
     except RuntimeError as error:
         _err(str(error))
         raise typer.Exit(1)
+    if session.sandbox_disabled:
+        console.print("[yellow]![/yellow] [white]sandbox disabled (fallback or flag)[/white]")
     console.print(f"[bright_black]profile:[/bright_black] [white]{session.profile}[/white]")
     console.print(f"[bright_black]cdp:[/bright_black] [orange1]{session.cdp_url}[/orange1]")
     console.print(f"[bright_black]http:[/bright_black] [white]{session.http_url}[/white]")
